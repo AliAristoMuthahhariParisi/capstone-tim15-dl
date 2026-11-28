@@ -1,12 +1,22 @@
 import os
+import sys
 import json
 import numpy as np
 import pandas as pd
 import librosa
 import noisereduce as nr
+from pathlib import Path
 
-# Mengimpor modul pemotong sesuai protokol tim (untuk membuang 1 detik awal)
+# Penambal sys.path
+AKAR = Path(__file__).resolve().parents[2]
+if str(AKAR) not in sys.path:
+    sys.path.insert(0, str(AKAR))
+
+# Mengimpor modul pemotong untuk membuang 1 detik awal
 from src.protokol import pemotong
+
+# 1. FUNGSI METRIK EVALUASI
+# ... (lanjutkan dengan sisa kode Anda di bawahnya)
 
 # 1. FUNGSI METRIK EVALUASI
 def calculate_si_sdr(target, estimate, eps=1e-8):
