@@ -11,3 +11,5 @@ __pycache__/
 # prediksi boleh di-commit (kecil); checkpoint model tidak
 tim15_sesi-*/
 *.pdf
+
+data.tar.gz
