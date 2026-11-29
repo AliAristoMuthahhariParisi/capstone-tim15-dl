@@ -57,6 +57,7 @@ def train_autoencoder():
     
     X_train_tensor = torch.tensor(X_tr, dtype=torch.float32)
     X_train_cnn = X_train_tensor.unsqueeze(1)
+    print("Ukuran Tensor Masukan :", X_train_cnn.shape)
     X_val_tensor = torch.tensor(X_va, dtype=torch.float32)
     X_val_cnn = X_val_tensor.unsqueeze(1)
 
@@ -71,6 +72,8 @@ def train_autoencoder():
     for epoch in range(epochs):
         optimizer.zero_grad() 
         output = model(X_train_cnn)
+        if epoch == 0:
+             print("Ukuran Tensor Keluaran :", output.shape)
         loss = criterion(output, X_train_cnn)
         loss.backward()
         optimizer.step()
