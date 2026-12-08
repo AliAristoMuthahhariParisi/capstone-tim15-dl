@@ -1,4 +1,4 @@
-﻿"""Model jalur RNN — Tim 15, NIM 123450088.
+"""Model jalur RNN — Tim 15, NIM 123450088.
 
 Arsitektur:
     Jaringan berulang (LSTM/GRU) atas urutan 32 frame spektrogram, dengan kepala
@@ -192,7 +192,16 @@ def main() -> None:
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
     akhiran = f"_{a.tag}" if a.tag else ""
-    berkas_pred = out / f"pred_val{akhiran}.npy"
+
+    # Artefak resmi tetap di results/<nim>/. Hasil eksperimen (tuning/ablation)
+    # masuk ke results/<nim>/eksperimen/ supaya tidak menumpuk di folder resmi.
+    if akhiran:
+        out_eks = out / "eksperimen"
+        out_eks.mkdir(parents=True, exist_ok=True)
+        berkas_pred = out_eks / f"pred_val{akhiran}.npy"
+    else:
+        out_eks = out
+        berkas_pred = out / "pred_val.npy"
     np.save(berkas_pred, np.asarray(pred_val))
 
     perintah = [
@@ -213,15 +222,15 @@ def main() -> None:
         a.perangkat,
     ]
     if pred_test is not None:
-        np.save(out / f"pred_test{akhiran}.npy", np.asarray(pred_test))
-        perintah += ["--pred-test", str(out / f"pred_test{akhiran}.npy")]
+        np.save(out_eks / f"pred_test{akhiran}.npy", np.asarray(pred_test))
+        perintah += ["--pred-test", str(out_eks / f"pred_test{akhiran}.npy")]
 
     # Hasil simulasi selalu dipisah agar tidak menimpa metrics.json resmi
     if "simulasi" in sumber.lower():
-        perintah += ["--out", str(out / f"metrics_sintetis{akhiran}.json")]
+        perintah += ["--out", str(out_eks / f"metrics_sintetis{akhiran}.json")]
     elif akhiran:
         # ablation/tuning pada data primer: tulis ke berkas sendiri, jangan timpa metrics.json resmi
-        perintah += ["--out", str(out / f"metrics{akhiran}.json")]
+        perintah += ["--out", str(out_eks / f"metrics{akhiran}.json")]
 
     env = {**os.environ, "PYTHONUTF8": "1"}
     subprocess.run(perintah, check=True, cwd=AKAR, env=env)

@@ -85,8 +85,8 @@ Konfigurasi akhir: **LSTM 1 lapis, hidden 64, masker aktif, dropout 0.2, 60 epoc
 | Seed | Val Accuracy | Val Macro-F1 | Durasi (detik) | Berkas Metrik |
 | :---: | :---: | :---: | :---: | :--- |
 | **Seed 1** | **0.1500** | **0.1119** | 11.0 s | `results/123450088/metrics.json` |
-| Seed 2 | 0.1000 | 0.0847 | 10.9 s | `results/123450088/metrics_final_seed2.json` |
-| Seed 3 | 0.1000 | 0.1015 | 10.8 s | `results/123450088/metrics_final_seed3.json` |
+| Seed 2 | 0.1000 | 0.0847 | 10.9 s | `results/123450088/eksperimen/metrics_final_seed2.json` |
+| Seed 3 | 0.1000 | 0.1015 | 10.8 s | `results/123450088/eksperimen/metrics_final_seed3.json` |
 | **Rerata ± simpangan baku** | **0.1167 ± 0.0236** | **0.0994 ± 0.0112** | ~10.9 s | — |
 
 Seluruh artefak memakai sidik data resmi `data_hash: a565707907851999be537f7e1272a55d`.
@@ -115,6 +115,6 @@ Karena itu, seluruh angka di bagian 3–5 harus dibaca sebagai **perilaku model 
 ## 7. Catatan Teknis
 
 * `src.common.evaluate` berjalan normal pada data primer; semua `metrics*.json` ditulis dengan `data_hash a565707907851999be537f7e1272a55d`.
-* Hasil pencarian hyperparameter dan ablation disimpan terpisah (`metrics_tune_*.json`, `metrics_abl_*.json`) supaya **tidak menimpa `metrics.json` resmi**. `run.py` hanya menulis `metrics.json` bila dijalankan tanpa `--tag`.
+* Hasil pencarian hyperparameter dan ablation disimpan di `results/123450088/eksperimen/` (`metrics_tune_*.json`, `metrics_abl_*.json`, `metrics_final_seed*.json`) supaya **tidak menimpa `metrics.json` resmi** dan tidak menumpuk di folder artefak. `run.py --tag ...` otomatis menulis ke subfolder itu; tanpa `--tag`, hasil ditulis ke `results/123450088/metrics.json`.
 * `data/CATATAN-SESI.md` masih mencantumkan `data_hash 288d1dad9a827a418a79826a69f54389` (nilai tanpa parameter split), berbeda dari nilai resmi di atas. Perlu diselaraskan.
 * Split memakai `data.muat()`: latih P01–P04, validasi P05, uji P06, terpisah per penutur.
