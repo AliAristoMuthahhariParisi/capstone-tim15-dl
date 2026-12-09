@@ -1,9 +1,118 @@
 {
-    "model": "Spectral Subtraction / Wiener Filter",
-    "metode": "non-DL baseline",
-    "status_data": "uji_P06_sesi-20261117-071715",
-    "metrics": {
-        "si_sdr_peningkatan": -32.3072,
-        "akurasi_perintah": 0.0
+  "metrik": {
+    "si_sdr_peningkatan": -0.2854,
+    "si_sdr_peningkatan_sb": 0.0609,
+    "si_sdr_snr_-5": 0.1536,
+    "si_sdr_snr_-5_sb": 0.1574,
+    "si_sdr_snr_0": -0.3151,
+    "si_sdr_snr_0_sb": 0.2379,
+    "si_sdr_snr_5": -0.6946,
+    "si_sdr_snr_5_sb": 0.0917,
+    "akurasi_perintah": 0.0
+  },
+  "seed": 1,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "per_seed": {
+    "1": {
+      "delta_si_sdr": -0.3467,
+      "snr_-5": -0.0162,
+      "snr_0": -0.3377,
+      "snr_5": -0.6861
+    },
+    "2": {
+      "delta_si_sdr": -0.2249,
+      "snr_-5": 0.1824,
+      "snr_0": -0.0667,
+      "snr_5": -0.7903
+    },
+    "3": {
+      "delta_si_sdr": -0.2845,
+      "snr_-5": 0.2946,
+      "snr_0": -0.5408,
+      "snr_5": -0.6074
     }
+  },
+  "ablation_val_seed1": [
+    {
+      "kode": "N0",
+      "nama": "Wiener default (alpha=1.0, frame_awal)",
+      "alpha": 1.0,
+      "metode_noise": "frame_awal",
+      "delta_si_sdr": -2.6842,
+      "snr_-5": -1.9772,
+      "snr_0": -3.2554,
+      "snr_5": -2.8198
+    },
+    {
+      "kode": "N1a",
+      "nama": "Parametric Wiener (alpha=0.25)",
+      "alpha": 0.25,
+      "metode_noise": "energi_rendah",
+      "delta_si_sdr": -0.3467,
+      "snr_-5": -0.0162,
+      "snr_0": -0.3377,
+      "snr_5": -0.6861
+    },
+    {
+      "kode": "N1b",
+      "nama": "Parametric Wiener (alpha=0.50)",
+      "alpha": 0.5,
+      "metode_noise": "energi_rendah",
+      "delta_si_sdr": -0.4951,
+      "snr_-5": -0.109,
+      "snr_0": -0.4751,
+      "snr_5": -0.901
+    },
+    {
+      "kode": "N1c",
+      "nama": "Parametric Wiener (alpha=1.00)",
+      "alpha": 1.0,
+      "metode_noise": "energi_rendah",
+      "delta_si_sdr": -0.7297,
+      "snr_-5": -0.2913,
+      "snr_0": -0.6761,
+      "snr_5": -1.2218
+    },
+    {
+      "kode": "N1d",
+      "nama": "Parametric Wiener (alpha=1.50)",
+      "alpha": 1.5,
+      "metode_noise": "energi_rendah",
+      "delta_si_sdr": -0.9174,
+      "snr_-5": -0.456,
+      "snr_0": -0.831,
+      "snr_5": -1.4651
+    },
+    {
+      "kode": "N1e",
+      "nama": "Parametric Wiener (alpha=2.00)",
+      "alpha": 2.0,
+      "metode_noise": "energi_rendah",
+      "delta_si_sdr": -1.0767,
+      "snr_-5": -0.6056,
+      "snr_0": -0.9603,
+      "snr_5": -1.6642
+    }
+  ],
+  "parameter_beku": {
+    "alpha": 0.25,
+    "beta": 0.05,
+    "metode_noise": "energi_rendah"
+  },
+  "efisiensi": {
+    "ukuran_kb": 0.156,
+    "latensi_3s_ms": 3.129,
+    "latensi_3s_ms_sb": 0.833
+  },
+  "data_hash": "a565707907851999be537f7e1272a55d",
+  "perangkat": "cpu laptop",
+  "model": "wiener_baseline",
+  "split": "val_P05",
+  "n_val": 40,
+  "n_test": 0,
+  "durasi_detik": 2.3
 }
