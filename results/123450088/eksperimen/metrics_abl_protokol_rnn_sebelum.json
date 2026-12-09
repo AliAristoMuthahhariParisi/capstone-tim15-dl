@@ -1,0 +1,10 @@
+{
+  "mode_protokol": "sebelum",
+  "seed": 1,
+  "val_acc": 0.225,
+  "val_macro_f1": 0.2184,
+  "n_val": 40,
+  "jumlah_benar": 9,
+  "satu_jawaban_setara": 0.025,
+  "sumber_data": "sesi asli: data [protokol=sebelum]"
+}
