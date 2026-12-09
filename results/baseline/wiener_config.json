@@ -1,0 +1,9 @@
+{
+  "metode": "wiener_stft",
+  "alpha_beku": 0.25,
+  "beta_beku": 0.05,
+  "metode_noise": "energi_rendah",
+  "n_fft": 512,
+  "hop": 256,
+  "sr": 16000
+}
