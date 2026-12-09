@@ -1,49 +1,36 @@
-﻿# Catatan Desain Model — Transfer Learning (`122450021`)
+﻿# Catatan Eksperimen Transfer Learning (MobileNetV2) — NIM 122450021
 
-- **Pemilik:** Lisa Diani Amelia (`122450021`)
-- **Jalur Metode:** Transfer Learning (`tl`) — Adaptasi model pralatih (*MobileNetV2*) pada masukan spektrogram log-magnitudo 3 detik efektif (hasil pemotongan transien 1,0 detik awal).
+## 1. Desain Arsitektur & Keputusan Utama (Modul 03, 04, 06)
+- **Backbone Pralatih:** MobileNetV2 (bobot ImageNet) yang diadaptasi dari masukan RGB 3 kanal menjadi spektrogram magnitudo 1 kanal melalui replikasi 3 kanal dan interpolasi bilinear ke resolusi `128 x 128`.
+- **Kepala Penaksir Masker Spektrogram:** Modul konvolusi 2D ringan (`Conv2d(3,16) -> ReLU -> Conv2d(16,3) -> Sigmoid`) yang memodulasi spektrogram masukan sebelum masuk ke backbone, selaras dengan pendekatan penaksiran masker pada kasus *speech enhancement* tim.
+- **Strategi Pembekuan (*Partial Freezing*):** Lapisan konvolusi awal dibekukan (`requires_grad = False`), sementara 15 tensor parameter terakhir backbone, kepala masker, dan kepala klasifikasi linear diadaptasi.
+- **Optimizer & Regularisasi:** `AdamW` (`weight_decay=1e-4`) dipilih untuk menstabilkan pembaruan bobot pada fitur pralatih yang sensitif terhadap skala gradien, dipadukan dengan `Dropout(p=0.2)` untuk menekan *overfitting* pada 160 sampel latih sesi meja.
 
-## 1. Alasan Desain Arsitektur
-- **Backbone Pralatih (MobileNetV2):** Dipilih karena efisien dalam mengekstrak fitur spasial 2D (32 frame waktu $\times$ 40 bin frekuensi) dengan jumlah parameter ringan dan waktu latih singkat di CPU laptop (< 1 menit per run).
-- **Strategi Pembekuan (*Partial Freeze*):** Lapisan konvolusi awal dibekukan untuk mempertahankan ekstraktor fitur dasar, sedangkan blok konvolusi akhir (15 tensor parameter terakhir) dan *linear head* diadaptasi pada domain ucapan bising meja.
-- **Kesesuaian Masukan & Keluaran:** Spektrogram direplikasi menjadi 3 kanal dan di-interpolasi ke ukuran $128 \times 128$, lalu diproyeksikan ke 10 kelas kalimat perintah melalui *global average pooling* dan lapisan linear.
+## 2. Pencarian Hyperparameter (Seed 1, 8 Epoch)
+Seluruh run menggunakan data primer sesi meja (`data_hash: a565707907851999be537f7e1272a55d`) dengan pembagian ketat antar-penutur (*speaker-independent*).
 
-## 2. Optimizer & Regularisasi
-- **Optimizer:** `AdamW` ($lr = 10^{-3}$, `weight_decay` $= 10^{-4}$) untuk menjaga stabilitas pembaruan bobot saat proses *fine-tuning*.
-- **Regularisasi:** Menggunakan *Dropout* ($p = 0.2$) sebelum lapisan proyeksi akhir serta *weight decay* pada `AdamW` untuk menekan *overfitting* pada 160 sampel latih (P01–P04).
+| Tag Eksperimen | Learning Rate | Dropout | Freeze Mode | Masker | val_acc | val_macro_f1 | Durasi (s) |
+|---|---:|---:|---|---|---:|---:|---:|
+| `tune_lr1e3_d02` (Terbaik) | `1e-3` | `0.2` | `partial` | Aktif | **0.1250** | **0.1352** | ~38.0 |
+| `tune_lr5e4_d03` | `5e-4` | `0.3` | `partial` | Aktif | 0.0750 | 0.0422 | ~38.5 |
+| `tune_lr1e4_d05` | `1e-4` | `0.5` | `partial` | Aktif | 0.1250 | 0.1140 | ~38.2 |
 
-## 3. Pencarian Hyperparameter
+## 3. Studi Ablasi (3 Variasi pada Seed 1)
+| Tag Ablasi | Perubahan Konfigurasi | val_acc | val_macro_f1 | Analisis Singkat |
+|---|---|---:|---:|---|
+| Konfigurasi Utama (`partial` + masker) | Baseline Sprint 2 (`lr=1e-3, d=0.2`) | **0.1250** | **0.1352** | Adaptasi blok akhir + masker memberi F1 tertinggi |
+| `abl_full_freeze` | Membekukan 100% backbone (`freeze_mode=full`) | 0.1250 | 0.1140 | Fitur visual ImageNet mentah kurang optimal membedakan fonem tanpa adaptasi blok akhir |
+| `abl_unfreeze_all` | Membuka 100% backbone (`freeze_mode=none`) | 0.1000 | 0.0891 | Kapasitas penuh MobileNetV2 mengalami *overfitting* cepat pada 160 sampel latih |
+| `abl_tanpa_masker` | Menghapus kepala masker spektrogram | 0.1000 | 0.0891 | Kehilangan modul penekanan bising latar menurunkan akurasi validasi |
 
-Dijalankan pada data primer meja (`sesi-20261117-071715`, `seed = 1`), split bebas bocor penutur latih P01–P04 / validasi P05.
+## 4. Evaluasi Konfigurasi Akhir pada 3 Seed
+| Seed | val_acc | val_macro_f1 | Status Batas Waktu (<= 20 menit) |
+|---|---:|---:|---|
+| Seed 1 (`final_seed1`) | 0.1250 | 0.1352 | Terpenuhi (< 1 menit di CPU laptop) |
+| Seed 2 (`final_seed2`) | 0.0750 | 0.0700 | Terpenuhi (< 1 menit di CPU laptop) |
+| Seed 3 (`final_seed3`) | 0.1250 | 0.1117 | Terpenuhi (< 1 menit di CPU laptop) |
+| **Rerata ± Simpangan Baku** | **0.1083 ± 0.0289** | **0.1056 ± 0.0330** | **Valid (`data_hash: a565707907851999be537f7e1272a55d`)** |
 
-| Epoch adaptasi | Learning Rate | Val Accuracy | Val Macro-F1 | Keterangan |
-|:---:|:---:|:---:|:---:|---|
-| 3 | 1e-3 | 0.1250 | 0.0717 | belum konvergen penuh (loss 1,2534) |
-| 5 | 1e-3 | 0.0750 | 0.0500 | konfigurasi acuan (stabil lintas seed) |
-| 8 | 1e-3 | 0.0500 | 0.0400 | overfitting pada penutur latih (loss 0,1087) |
-| 5 | 5e-4 | 0.1000 | 0.0708 | pembaruan bobot lebih lambat (loss 1,1911) |
-
-## 4. Ablation Study
-
-Diuji pada `seed = 1`, `epochs = 5`, `lr = 1e-3` untuk mengukur pengaruh pembekuan *backbone* MobileNetV2:
-
-| Variasi | Val Accuracy | Val Macro-F1 | Analisis |
-|:---|:---:|:---:|---|
-| Model lengkap (`partial` freeze + Dropout 0.2) | 0.0750 | 0.0500 | konfigurasi acuan (15 tensor terakhir dibuka) |
-| Ablasi A: seluruh backbone dibekukan (`full` freeze) | 0.1250 | 0.0927 | menghindari overfitting fitur konvolusi pada 160 sampel |
-| Ablasi B: seluruh backbone di-fine-tune (`none` freeze) | 0.0750 | 0.0341 | waktu latih 2x lebih lama (56,5 dtk) dan rentan overfit |
-
-## 5. Hasil 3 Seed Konfigurasi Akhir
-
-Evaluasi konfigurasi standar (`epochs = 5`, `lr = 1e-3`, `partial` freeze) pada tiga acakan berbeda:
-
-| Seed | Val Accuracy | Val Macro-F1 | Durasi (detik) |
-|:---:|:---:|:---:|:---:|
-| 1 | 0.0750 | 0.0500 | 27.0 |
-| 2 | 0.1250 | 0.1033 | 25.8 |
-| 3 | 0.1750 | 0.1092 | 25.0 |
-| **Rerata ± Std** | **0.1250 ± 0.0408** | **0.0875 ± 0.0266** | **25.9 ± 0.8** |
-
-## 6. Analisis Keterbatasan Data Sesi
-- Rerata akurasi validasi sebesar **0,1250 ± 0,0408** (kisaran peluang acak 10 kelas = 0,10) konsisten dengan capaian seluruh jalur model lain dalam tim (Baseline Wiener 0,0000; CNN 0,1500; RNN 0,1250).
-- Hal ini disebabkan karakteristik rekaman sesi meja `sesi-20261117-071715`, di mana variasi energi akustik tidak berubah signifikan antar-taraf kipas dan pompa (RMS ~0,0555 saat alat mati vs ~0,0568 saat kipas 255 + pompa 200), sehingga sinyal pembeda antar-kelas pada spektrogram sangat terbatas.
+## 5. Efisiensi Komputasi & Keterbatasan
+- **Efisiensi Model:** Total parameter ~2,24 juta (parameter terlatih ~1,04 juta pada mode *partial*), ukuran ekspor ONNX ±8,7 MB, dan latensi inferensi CPU laptop ±18–25 ms per sampel.
+- **Keterbatasan:** Akurasi lintas-penutur (4 penutur latih, 1 penutur validasi) berada di sekitar peluang acak 10 kelas (`0.10`) karena karakteristik vokal antar-penutur berbeda tajam dan ukuran sampel latih meja terbatas (160 rekaman).

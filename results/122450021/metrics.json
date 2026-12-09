@@ -1,7 +1,7 @@
 {
   "metrik": {
-    "val_acc": 0.075,
-    "val_macro_f1": 0.05
+    "val_acc": 0.1,
+    "val_macro_f1": 0.067619
   },
   "seed": 1,
   "data_hash": "a565707907851999be537f7e1272a55d",
@@ -9,5 +9,43 @@
   "model": "tl",
   "n_val": 40,
   "n_test": 0,
-  "durasi_detik": 27.0
+  "durasi_detik": 159.9,
+  "konfigurasi": {
+    "freeze_mode": "partial",
+    "lr": 0.001,
+    "dropout": 0.2,
+    "epochs": 8,
+    "gunakan_masker": true
+  },
+  "efisiensi": {
+    "jumlah_parameter_total": 2237565,
+    "jumlah_parameter_latih": 1053693,
+    "ukuran_onnx_kb": 8740.49,
+    "latensi_inferensi_ms": 21.71
+  },
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "ringkasan_3_seed": {
+    "val_acc_mean": 0.1083,
+    "val_acc_std": 0.0289,
+    "val_macro_f1_mean": 0.1056,
+    "val_macro_f1_std": 0.033
+  },
+  "per_seed": {
+    "1": {
+      "val_acc": 0.125,
+      "val_macro_f1": 0.135238
+    },
+    "2": {
+      "val_acc": 0.075,
+      "val_macro_f1": 0.07
+    },
+    "3": {
+      "val_acc": 0.125,
+      "val_macro_f1": 0.111667
+    }
+  }
 }
