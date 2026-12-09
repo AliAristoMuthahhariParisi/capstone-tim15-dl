@@ -49,4 +49,45 @@
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Wiener Baseline (Non-DL, α=0.25 beku)** | **-0.2854 ± 0.0609 dB** | **+0.1536 ± 0.1574 dB** | **-0.3151 ± 0.2379 dB** | **-0.6946 ± 0.0917 dB** | **0.16 KB** | **3.13 ± 0.83 ms** |
 
-**Catatan batas metode:** Pada bising berat (−5 dB) Wiener sudah memberi peningkatan positif (`+0.15 dB`) dengan biaya komputasi sangat ringan (`0.16 KB`, `3.13 ms` per 3 detik audio), namun pada SNR tinggi (+5 dB) asumsi stasioneritas menyebabkan sedikit atenuasi sinyal ucapan (`-0.69 dB`). Angka ini menjadi batas bawah (*lower bound*) pembanding bagi seluruh jalur Deep Learning, dengan acuan batas atas fase campuran sebesar `12,4 dB` (oracle masker IRM pada campuran P05 terukur di `+8,14 dB`).
+---
+
+## Sprint 2 — Task #22: Penyempurnaan Jalur Autoencoder (AE), Ablation, 3 Seed, & ONNX
+
+- **Protokol evaluasi:** Menggunakan data Sprint 1 apa adanya tanpa pengambilan data ulang (`P01–P04` latih: 40 klip ucapan bersih + 108,0 detik pool bising mesin; `P05` validasi: 40 baris / 10 klip bersih + 27,0 detik pool bising). `--final` (`P06` uji) **tidak dijalankan**.
+- **Kunci validasi (`data_hash`):** `a565707907851999be537f7e1272a55d` (cocok dengan `data/MANIFEST.json` + `split:2026`).
+- **Penyempurnaan komponen dari Sprint 1:**
+  1. Mengubah AE 1-lapis rekonstruksi (`X → X`) dengan *loss* MSE menjadi **Small U-Net 2-level** (7.979 parameter) dengan *skip connections* dan keluaran *Ratio Mask* (`Sigmoid`) tanpa `BatchNorm2d` agar tahan pergeseran penutur (`P01–P04` ke `P05`).
+  2. Memasukkan fitur 2-kanal (log-magnitudo terstandarisasi + kontras di atas lantai bising persentil 15% per frekuensi) dan melatih langsung memakai **loss −SI-SDR** (via `torch.istft` dengan fase campuran) + `0.5 × L1` log-magnitudo selama 15 *epoch* (AdamW, `lr=5e-3`, *CosineAnnealingLR*).
+  3. Hasil ΔSI-SDR validasi meningkat **+0,52 dB** dibanding Sprint 1 (`-0,76 dB` → **`-0,2396 ± 0,0288 dB`**).
+
+### 1. Ablation Utama #1 (1 Seed): Sebelum vs Sesudah Koreksi Label Kalimat (+2)
+Evaluasi dilakukan menggunakan pencocokan templat ucapan (*1-NN cosine matching* pada ciri spektral teredam rata-rata bising) pada data validasi `P05`, tanpa memilih geser dari SI-SDR model akhir.
+
+| Varian | Konfigurasi Label Kalimat | Jumlah Pasangan (`n`) | Akurasi Pencocokan Ucapan | Rata-rata Kosinus Pasangan Sama |
+| :--- | :--- | :---: | :---: | :---: |
+| A0 | Tanpa geser kalimat (`shift = 0`) | 30 | 0.0% | -0.0208 |
+| **A1** | **Koreksi geser kalimat +2 (`shift = +2`)** | **17** | **11.8%** | **-0.0029** |
+
+**Kesimpulan:** Koreksi geser kalimat +2 (A1) memperbaiki kecocokan pasangan ucapan dari 0,0% (A0) menjadi 11,8% sekaligus menaikkan kesamaan kosinus, walaupun rendahnya skor mutlak menunjukkan variasi artikulasi dan derau latar pada 40 baris `P05` masih membatasi pencocokan templat sederhana.
+
+### 2. Ablation Utama #2 (3 Seed + Efisiensi): Wiener (`W0`) vs AE Final (`W1` + ONNX)
+Kedua metode dievaluasi pada campuran validasi `P05` dengan *random seed* identik (`1, 2, 3`) dan dibandingkan terhadap batas atas teoretis masker + fase campuran (**12,4 dB**).
+
+| Varian | Model & Artefak | ΔSI-SDR Val (3 Seed) | Jarak ke Batas Atas 12,4 dB | Ukuran (KB) | Latensi 3 dtk CPU (ms) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| W0 (Non-DL) | Parametric Wiener (`alpha=0.25` beku) | -0.2854 ± 0.0609 dB | 12.69 dB | 0.16 KB | 3.13 ± 0.83 ms (E2E) |
+| **W1 (AE Final)** | **Small U-Net 2-Ch (`ae_final.onnx`, 7.979 param)** | **-0.2396 ± 0.0288 dB** | **12.64 dB** | **34.19 KB** | **3.57 ± 0.71 ms (ONNX) / 10.75 ± 1.55 ms (E2E)** |
+
+**Kesimpulan:** Jalur AE (`W1`) hanya unggul tipis **+0,046 dB** atas Wiener (`W0`) dengan stabilitas antar-seed lebih baik (`sb 0,029` vs `0,061`) dan belum mencapai kenaikan +1 dB, sehingga tambahan ukuran `34,19 KB` dan latensi E2E `10,75 ms` (3,4× Wiener) belum sepadan secara kualitas pada anggaran data Sprint 1 meskipun keduanya tetap sangat ringan untuk operasi *real-time*.
+
+### 3. Rincian Performa Terpisah per SNR (`S1` — Wajib di Tabel Final)
+| Model | Seed 1 / 2 / 3 (Total) | SNR −5 dB (ΔSI-SDR) | SNR 0 dB (ΔSI-SDR) | SNR +5 dB (ΔSI-SDR) | Rata-rata Total (`S0`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| W0 — Wiener (`alpha=0.25` beku) | `-0.347 / -0.225 / -0.285` | `+0.1536 ± 0.1574 dB` | `-0.3151 ± 0.2379 dB` | `-0.6946 ± 0.0917 dB` | `-0.2854 ± 0.0609 dB` |
+| **W1 — AE Final (3 seed, ONNX)** | `-0.229 / -0.218 / -0.272` | **`+0.0948 ± 0.2609 dB`** | **`-0.4286 ± 0.2446 dB`** | **`-0.3851 ± 0.1356 dB`** | **`-0.2396 ± 0.0288 dB`** |
+
+**Kesimpulan:** Pemecahan per SNR memperlihatkan keduanya mulai memberi kenaikan positif pada bising berat (−5 dB), sedangkan keunggulan utama AE dibanding Wiener tampak pada SNR +5 dB (`-0,39 dB` vs `-0,69 dB`, lebih baik +0,31 dB) karena masker adaptif AE lebih sedikit memangkas sinyal ucapan saat derau relatif rendah.
+
+### 4. Keterbatasan Data & Metode (Masker + Fase Campuran)
+- **Batas atas fase campuran (12,4 dB):** Karena AE memprediksi *Ratio Mask* magnitudo dan memakai kembali fase campuran saat `iSTFT`, rekonstruksi tidak pernah dapat melampaui batas atas teoretis `12,4 dB` (oracle Ideal Ratio Mask pada campuran `P05` terukur di `+8,14 dB`); jarak AE saat ini masih `12,64 dB` di bawah batas `12,4 dB`.
+- **Kecukupan data Sprint 1:** Dataset latih hanya memuat **40 klip ucapan bersih** dari 4 penutur (`P01–P04`) dengan total durasi ucapan efektif < 2 menit. Volume dan keragaman penutur yang sangat terbatas ini membatasi kapasitas generalisasi jaringan *deep learning* ke penutur baru (`P05`), sehingga selisih AE atas pembanding non-DL Wiener tetap tipis (`+0,046 dB`).
