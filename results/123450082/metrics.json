@@ -1,13 +1,72 @@
 {
   "metrik": {
-    "si_sdr_peningkatan": -0.764638,
+    "si_sdr_peningkatan": -0.2396,
+    "si_sdr_peningkatan_sb": 0.0288,
+    "si_sdr_snr_-5": 0.0948,
+    "si_sdr_snr_-5_sb": 0.2609,
+    "si_sdr_snr_0": -0.4286,
+    "si_sdr_snr_0_sb": 0.2446,
+    "si_sdr_snr_5": -0.3851,
+    "si_sdr_snr_5_sb": 0.1356,
     "akurasi_perintah": 0.0
   },
   "seed": 1,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "per_seed": {
+    "1": {
+      "delta_si_sdr": -0.2287,
+      "snr_-5": -0.1566,
+      "snr_0": -0.3007,
+      "snr_5": -0.2288
+    },
+    "2": {
+      "delta_si_sdr": -0.2179,
+      "snr_-5": 0.0767,
+      "snr_0": -0.2744,
+      "snr_5": -0.4559
+    },
+    "3": {
+      "delta_si_sdr": -0.2723,
+      "snr_-5": 0.3643,
+      "snr_0": -0.7106,
+      "snr_5": -0.4707
+    }
+  },
+  "batas_atas_fase_campuran_db": 12.4,
+  "ablation": {
+    "A0_tanpa_geser": {
+      "geser": 0,
+      "n_pasangan": 30,
+      "akurasi_pencocokan": 0.0,
+      "rata_kosinus_sama": -0.0208
+    },
+    "A1_geser_plus2": {
+      "geser": 2,
+      "n_pasangan": 17,
+      "akurasi_pencocokan": 0.1176,
+      "rata_kosinus_sama": -0.0029
+    }
+  },
+  "efisiensi": {
+    "onnx_path": "models/123450082/ae_final.onnx",
+    "jumlah_parameter": 7979,
+    "ukuran_onnx_kb": 34.19,
+    "latensi_onnx_3s_ms": 3.57,
+    "latensi_onnx_3s_ms_sb": 0.71,
+    "latensi_e2e_3s_ms": 10.75,
+    "latensi_e2e_3s_ms_sb": 1.55
+  },
   "data_hash": "a565707907851999be537f7e1272a55d",
   "perangkat": "cpu laptop",
   "model": "ae",
+  "arsitektur": "SmallUNetAE_2ChContrast_DirectSISDR",
+  "epochs": 15,
+  "split": "val_P05",
   "n_val": 40,
   "n_test": 0,
-  "durasi_detik": 5.1
+  "durasi_detik": 122.8
 }
