@@ -62,6 +62,10 @@ Alasan pemilihan (bukan hanya metrik tertinggi):
 4. **Latensi memadai**: median **11-13 ms** untuk inferensi ONNX dan **19-24 ms**
    end-to-end (STFT + model + iSTFT) per klip 3 detik di CPU laptop.
 
+Catatan akurasi: AE bukan pengklasifikasi, sehingga `akurasi_perintah` di
+`results/123450082/metrics.json` bernilai **0**. Ukuran kualitas yang dipakai karena itu
+adalah **DeltaSI-SDR**, dan itulah angka yang dibandingkan saat memilih jalur.
+
 Kelemahan yang harus dinyatakan: DeltaSI-SDR masih **negatif**. Artinya AE belum berhasil
 membersihkan sinyal pada data sesi ini - ia cenderung sedikit menurunkan kualitas.
 Penyebabnya sama dengan catatan di `models/123450088/catatan.md` bagian 6: bising
@@ -86,20 +90,26 @@ python models/123450088/inferensi_ae.py --latensi 100
 
 ### Contoh inferensi pada data validasi (P05, bukan data uji)
 
-Lima campuran sintetis (ucapan bersih + bising meja pada SNR -5/0/+5 dB), lalu diukur
-SI-SDR sebelum vs sesudah pembersihan:
+Lima contoh, masing-masing berupa campuran sintetis (label bersih + bising meja pada
+SNR -5/0/+5 dB). Kolom **Label** adalah sinyal bersih acuan; kolom **Prediksi** adalah
+keluaran AE untuk campuran yang sama. Angka di kedua kolom adalah SI-SDR terhadap label
+bersih, jadi keduanya mengukur "prediksi vs label" pada kondisi sebelum dan sesudah
+pembersihan.
 
-| No | Penutur | SNR (dB) | SI-SDR sebelum | SI-SDR sesudah | Selisih |
-|---|---|---|---|---|---|
-| 1 | P05 | -5 | -6,50 | -7,59 | -1,09 |
-| 2 | P05 | 0 | 0,04 | -1,05 | -1,09 |
-| 3 | P05 | 5 | 4,79 | 4,07 | -0,73 |
-| 4 | P05 | -5 | -7,00 | -6,80 | +0,20 |
-| 5 | P05 | 0 | 0,07 | -2,94 | -3,01 |
+| No | Penutur | SNR (dB) | Label bersih = acuan | SI-SDR masukan (campuran vs label) | SI-SDR prediksi (keluaran AE vs label) | DeltaSI-SDR |
+|---|---|---|---|---|---|---|
+| 1 | P05 | -5 | sinyal bersih P05 | -6,50 | -7,59 | -1,09 |
+| 2 | P05 | 0 | sinyal bersih P05 | 0,04 | -1,05 | -1,09 |
+| 3 | P05 | 5 | sinyal bersih P05 | 4,79 | 4,07 | -0,73 |
+| 4 | P05 | -5 | sinyal bersih P05 | -7,00 | -6,80 | +0,20 |
+| 5 | P05 | 0 | sinyal bersih P05 | 0,07 | -2,94 | -3,01 |
 
 Hanya 1 dari 5 contoh membaik (+0,20 dB); sisanya menurun. Ini konsisten dengan
 DeltaSI-SDR rerata -0,24 dB: **AE belum layak dipakai sebagai pembersih pada data ini**,
 meskipun secara ukuran dan latensi ia pilihan paling ringan.
+
+Untuk memutar audio sebelum/sesudah secara langsung, `results/contoh_inferensi/` memuat
+dua WAV contoh P05 (sebelum = 4 detik utuh, sesudah = 3 detik setelah koreksi protokol).
 
 Catatan batas: karena AE belum berhasil, angka di atas dilaporkan apa adanya sebagai
 bukti pemilihan jalur, bukan sebagai klaim keberhasilan.
