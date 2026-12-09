@@ -1,5 +1,7 @@
 ﻿import argparse
 import inspect
+import json
+import shutil
 import subprocess
 import sys
 import time
@@ -18,7 +20,7 @@ RESULTS_DIR = BASE_DIR / "results" / NIM
 
 
 def format_spektrogram_3kanal(X: np.ndarray) -> np.ndarray:
-    """Mengubah spektrogram magnitudo ke format 4D (N, 3, H, W) untuk backbone CNN pralatih."""
+    """Mengubah spektrogram magnitudo ke format 4D (N, 3, H, W) untuk backbone MobileNetV2."""
     X = np.asarray(X, dtype=np.float32)
     if X.ndim == 2:
         n, f = X.shape
@@ -44,10 +46,12 @@ def latih_dan_prediksi_tl(
     X_eval: np.ndarray,
     epochs: int,
     seed: int,
-    lr: float = 1e-3,
+    lr: float = 5e-4,
+    dropout: float = 0.3,
     freeze_mode: str = "partial",
-) -> np.ndarray:
-    """Adaptasi model pralatih MobileNetV2 pada masukan spektrogram magnitudo."""
+    gunakan_masker: bool = True,
+) -> tuple[np.ndarray, dict]:
+    """Adaptasi model pralatih MobileNetV2 dengan opsi masker spektrogram & pengukuran efisiensi."""
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -89,19 +93,32 @@ def latih_dan_prediksi_tl(
         for param in params[:-15]:
             param.requires_grad = False
 
+    mask_net = (
+        nn.Sequential(
+            nn.Conv2d(3, 16, kernel_size=3, padding=1),
+            nn.ReLU(inplace=True),
+            nn.Conv2d(16, 3, kernel_size=3, padding=1),
+            nn.Sigmoid(),
+        )
+        if gunakan_masker
+        else nn.Identity()
+    )
+
     head = nn.Sequential(
-        nn.Dropout(p=0.2),
+        nn.Dropout(p=dropout),
         nn.Linear(1280, num_classes if is_klasifikasi else out_dim),
     )
 
+    mask_net = mask_net.to(device)
     backbone = backbone.to(device)
     head = head.to(device)
 
-    optimizer = torch.optim.AdamW(
-        list(filter(lambda p: p.requires_grad, backbone.parameters())) + list(head.parameters()),
-        lr=lr,
-        weight_decay=1e-4,
+    trainable_params = (
+        list(mask_net.parameters())
+        + list(filter(lambda p: p.requires_grad, backbone.parameters()))
+        + list(head.parameters())
     )
+    optimizer = torch.optim.AdamW(trainable_params, lr=lr, weight_decay=1e-4)
     criterion = nn.CrossEntropyLoss() if is_klasifikasi else nn.MSELoss()
 
     train_loader = DataLoader(
@@ -110,15 +127,21 @@ def latih_dan_prediksi_tl(
         shuffle=True,
     )
 
+    def forward_pass(bx_in: torch.Tensor) -> torch.Tensor:
+        bx_res = F.interpolate(bx_in, size=(128, 128), mode="bilinear", align_corners=False)
+        if gunakan_masker:
+            bx_res = bx_res * mask_net(bx_res)
+        feat = backbone(bx_res).mean(dim=(2, 3))
+        return head(feat)
+
+    mask_net.train()
     backbone.train()
     head.train()
     for ep in range(1, max(1, epochs) + 1):
         total_loss = 0.0
         for bx, by in train_loader:
             bx, by = bx.to(device), by.to(device)
-            bx_res = F.interpolate(bx, size=(128, 128), mode="bilinear", align_corners=False)
-            feat = backbone(bx_res).mean(dim=(2, 3))
-            logits = head(feat)
+            logits = forward_pass(bx)
             loss = criterion(logits, by)
 
             optimizer.zero_grad()
@@ -127,22 +150,60 @@ def latih_dan_prediksi_tl(
             total_loss += loss.item()
         print(f"[{NIM}] Epoch {ep}/{epochs} - Loss: {total_loss / max(len(train_loader), 1):.4f}")
 
+    mask_net.eval()
     backbone.eval()
     head.eval()
     preds = []
     eval_loader = DataLoader(TensorDataset(torch.tensor(X_ev_3c)), batch_size=32, shuffle=False)
+    t_inf_mulai = time.perf_counter()
     with torch.no_grad():
         for (bx,) in eval_loader:
             bx = bx.to(device)
-            bx_res = F.interpolate(bx, size=(128, 128), mode="bilinear", align_corners=False)
-            feat = backbone(bx_res).mean(dim=(2, 3))
-            out = head(feat)
+            out = forward_pass(bx)
             if is_klasifikasi:
                 preds.append(out.argmax(dim=1).cpu().numpy())
             else:
                 preds.append(out.view(len(bx), *target_shape).cpu().numpy())
+    latensi_ms = ((time.perf_counter() - t_inf_mulai) * 1000.0) / max(len(X_ev_3c), 1)
 
-    return np.concatenate(preds, axis=0)
+    total_param = sum(p.numel() for p in mask_net.parameters()) + sum(p.numel() for p in backbone.parameters()) + sum(p.numel() for p in head.parameters())
+    param_latih = sum(p.numel() for p in trainable_params)
+
+    # Ekspor ONNX ringan untuk mengukur ukuran model (KB)
+    onnx_kb = 0.0
+    try:
+        class WrapperTL(nn.Module):
+            def __init__(self, m_net, b_net, h_net, use_m):
+                super().__init__()
+                self.m_net = m_net
+                self.b_net = b_net
+                self.h_net = h_net
+                self.use_m = use_m
+
+            def forward(self, x):
+                x = F.interpolate(x, size=(128, 128), mode="bilinear", align_corners=False)
+                if self.use_m:
+                    x = x * self.m_net(x)
+                f = self.b_net(x).mean(dim=(2, 3))
+                return self.h_net(f)
+
+        wrapper = WrapperTL(mask_net, backbone, head, gunakan_masker).cpu().eval()
+        dummy = torch.randn(1, 3, 32, 40)
+        onnx_tmp = RESULTS_DIR / "tl_final.onnx"
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        torch.onnx.export(wrapper, dummy, str(onnx_tmp), opset_version=13)
+        if onnx_tmp.exists():
+            onnx_kb = round(onnx_tmp.stat().st_size / 1024.0, 2)
+    except Exception:
+        onnx_kb = round((total_param * 4) / 1024.0, 2)
+
+    info_efisiensi = {
+        "jumlah_parameter_total": int(total_param),
+        "jumlah_parameter_latih": int(param_latih),
+        "ukuran_onnx_kb": onnx_kb,
+        "latensi_inferensi_ms": round(latensi_ms, 2),
+    }
+    return np.concatenate(preds, axis=0), info_efisiensi
 
 
 def muat_data_protokol(final: bool):
@@ -180,9 +241,12 @@ def jalankan_evaluasi_cli(pred_path: Path, seed: int, durasi: float):
 def main():
     parser = argparse.ArgumentParser(description=f"[TL] Transfer Learning Spektrogram - NIM {NIM}")
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--epochs", type=int, default=5)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--epochs", type=int, default=8)
+    parser.add_argument("--lr", type=float, default=5e-4)
+    parser.add_argument("--dropout", type=float, default=0.3)
     parser.add_argument("--freeze-mode", choices=["partial", "full", "none"], default="partial")
+    parser.add_argument("--tanpa-masker", action="store_true", help="Nonaktifkan kepala penaksir masker spektrogram (ablation)")
+    parser.add_argument("--tag", type=str, default="", help="Label eksperimen agar disimpan di results/122450021/eksperimen/")
     parser.add_argument("--final", action="store_true")
     args = parser.parse_args()
 
@@ -194,18 +258,24 @@ def main():
     else:
         X_train, y_train, X_eval = data[0], data[1], data[2]
 
-    y_pred = latih_dan_prediksi_tl(
+    gunakan_masker = not args.tanpa_masker
+    y_pred, info_efisiensi = latih_dan_prediksi_tl(
         X_train=X_train,
         y_train=y_train,
         X_eval=X_eval,
         epochs=args.epochs,
         seed=args.seed,
         lr=args.lr,
+        dropout=args.dropout,
         freeze_mode=args.freeze_mode,
+        gunakan_masker=gunakan_masker,
     )
     durasi = time.time() - t_mulai
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    metrics_json = RESULTS_DIR / "metrics.json"
+    backup_metrics = metrics_json.read_text(encoding="utf-8") if (args.tag and metrics_json.exists()) else None
+
     pred_path = RESULTS_DIR / "pred_val.npy"
     np.save(pred_path, y_pred)
 
@@ -215,10 +285,29 @@ def main():
     if y_val_sisa.exists():
         y_val_sisa.unlink()
 
-    metrics_json = RESULTS_DIR / "metrics.json"
     if metrics_json.exists():
-        print(f"[{NIM}] Selesai! Hasil tersimpan di {metrics_json.relative_to(BASE_DIR)}")
-        print(metrics_json.read_text(encoding="utf-8"))
+        data_metrik = json.loads(metrics_json.read_text(encoding="utf-8"))
+        data_metrik["konfigurasi"] = {
+            "freeze_mode": args.freeze_mode,
+            "lr": args.lr,
+            "dropout": args.dropout,
+            "epochs": args.epochs,
+            "gunakan_masker": gunakan_masker,
+        }
+        data_metrik["efisiensi"] = info_efisiensi
+        metrics_json.write_text(json.dumps(data_metrik, indent=2), encoding="utf-8")
+
+        if args.tag:
+            eks_dir = RESULTS_DIR / "eksperimen"
+            eks_dir.mkdir(parents=True, exist_ok=True)
+            tujuan = eks_dir / f"metrics_{args.tag}.json"
+            shutil.copy2(metrics_json, tujuan)
+            if backup_metrics is not None:
+                metrics_json.write_text(backup_metrics, encoding="utf-8")
+            print(f"[{NIM}] Eksperimen '{args.tag}' tersimpan di {tujuan.relative_to(BASE_DIR)}")
+        else:
+            print(f"[{NIM}] Selesai! Hasil tersimpan di {metrics_json.relative_to(BASE_DIR)}")
+            print(metrics_json.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

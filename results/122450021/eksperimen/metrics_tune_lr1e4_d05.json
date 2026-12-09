@@ -1,0 +1,26 @@
+{
+  "metrik": {
+    "val_acc": 0.125,
+    "val_macro_f1": 0.113975
+  },
+  "seed": 1,
+  "data_hash": "a565707907851999be537f7e1272a55d",
+  "perangkat": "cpu laptop",
+  "model": "tl",
+  "n_val": 40,
+  "n_test": 0,
+  "durasi_detik": 177.2,
+  "konfigurasi": {
+    "freeze_mode": "partial",
+    "lr": 0.0001,
+    "dropout": 0.5,
+    "epochs": 8,
+    "gunakan_masker": true
+  },
+  "efisiensi": {
+    "jumlah_parameter_total": 2237565,
+    "jumlah_parameter_latih": 1053693,
+    "ukuran_onnx_kb": 8740.49,
+    "latensi_inferensi_ms": 38.31
+  }
+}
